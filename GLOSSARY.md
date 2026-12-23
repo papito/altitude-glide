@@ -7,3 +7,11 @@ The mobile app for Altitude. Glide uses Altitude's terms as Altitude's [glossary
 **Glide**:
 The phone app for finding and viewing the photos and videos on an Altitude server.
 _Avoid_: Client (in Altitude's docs, a person a photographer shares with), Mobile client, Companion app
+
+**Explore**:
+The tab that lists a Library's folders, albums, People and Locations.
+_Avoid_: Browse (in Altitude, the view of the sorted Library), Collections
+
+**Smaller copy**:
+What Glide shares or saves in place of a photo's original: a phone-size image that shows the photo's Edit, if it has one, and carries no location data. A Video has none.
+_Avoid_: Preview, Display image (both are Altitude's), Thumbnail, Compressed version
