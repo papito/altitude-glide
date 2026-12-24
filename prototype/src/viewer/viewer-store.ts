@@ -2,8 +2,8 @@ import type { PhotoList } from '@/data/library';
 import type { Rect } from '@/grid/layout';
 import { createStore } from '@/store';
 
-/** The grid behind the viewer: where a photo's cell is in the window, and scrolling so that it can be seen. */
-export type Behind = { rect: (pos: number) => Rect; reveal: (pos: number) => void };
+/** The grid behind the viewer: where a photo's cell is in the window, scrolling so that it can be seen, and sending a screen reader to it. */
+export type Behind = { rect: (pos: number) => Rect; reveal: (pos: number) => void; focus: (pos: number) => void };
 export type Entry = { id: number; list: PhotoList; pos: number; behind: Behind; opened: boolean };
 
 let next = 1;

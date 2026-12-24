@@ -57,3 +57,46 @@ The app icon ideas are on the account screen.
 - **Keeping each photo's own shape would need more from the server.** The Day list would have to carry the shape of every photo. The prototype cheats to show it.
 - **Zooming needs `allowDownscaling={false}`** on the original. By default, `expo-image` shrinks an image to the size of its view, so a zoomed photo would look soft.
 - **`expo-linking` doesn't see the link that opened the app** in Expo Go on Android. React Native's own `Linking` does.
+
+## Phone tests
+
+For [Phone tests before the specs are final](https://github.com/papito/altitude-glide/issues/24): the tests of the network, media and errors that need a real phone. A few tools on the Mac stand in for Altitude. In the app, the account screen opens "Phone tests (prototype)", which shows every result as text and shares all of them with one button.
+
+| Command | What it does |
+|---|---|
+| `npm run test-media` | Makes the test images and videos. It needs `ffmpeg` from Homebrew. |
+| `npm run ca` | Makes a private CA, a server certificate that the CA signed, and a self-signed certificate. Run it again when the Mac's addresses change. |
+| `npm run stand-in` | Starts the stand-in server: plain HTTP on port 9010, HTTPS with the CA's certificate on 9443, and HTTPS with the self-signed one on 9444. It prints every address of the Mac, a QR code that opens Phone tests with those addresses filled in, and then each request. |
+| `npm run hosts-proxy` | Starts a proxy on port 9020 that prints each host and port that a phone contacts. Set it as the proxy of the phone's Wi-Fi. Ctrl-C prints a summary. |
+
+- **Generated files** go to `phone-tests/`, which git ignores. It is inside this folder, so Expo's dev server also gives out its images and videos, without asking for a login header. They are only test patterns, and the keys beside them work only for this Mac's addresses.
+- **The private CA:** open `http://<the Mac's address>:9010/ca.crt` in the phone's browser to install it. iOS also needs [full trust](https://support.apple.com/en-us/102390) turned on for it. The CA's own key is deleted as soon as it has signed, and everything expires after 90 days. Remove the CA from the phone after the tests.
+- **The proxy** sees only what honors the Wi-Fi proxy setting, and it sees every app on the phone that does. While it runs, anyone on the network can use it.
+- **Errors that nothing catches** reach the file only once the app calls `installCrashLog()` from `src/tests/crash-log.ts` at its start.
+
+## Screen reader tests
+
+For [Phone tests before the specs are final](https://github.com/papito/altitude-glide/issues/24): the tests of screens shared between tabs, and of what [Accessibility, text size and languages](https://github.com/papito/altitude-glide/issues/21) decided. The gear has three more options:
+
+| Option | Variants | Default |
+|---|---|---|
+| Results open | Inside the tab, Over the tabs | Inside the tab |
+| Stepping with a screen reader | Swipe up or down, Previous and Next | Swipe up or down |
+| Motion | Phone, Reduced | Phone |
+
+Run each test with VoiceOver on the iPad and with TalkBack on the Android phone, unless it names another setting.
+
+| Test | Do this | It works if |
+|---|---|---|
+| Screens shared between tabs | Screen reader off. In each tab, open a folder, album, Person or Location: from Explore directly, and from Photos and Search through a photo's details. Switch to another tab and return, then go back. | The tab bar stays visible, each tab still shows the screen you left it on, and Back ends on that tab's first screen. Set "Results open" to "Over the tabs" to see the fallback. |
+| Moving through the grid | In Photos, swipe right from cell to cell, past the bottom of the screen. Then move by headings: with the rotor on the iPad, with reading controls in TalkBack. | Each cell says its kind, date and time, the grid scrolls by itself, and each heading is the next day. |
+| Jumping to a date | Open "Jump to a date" and pick a month. | Each month says its name, year and count. After the pick, the screen reader is on the header of the day that the grid jumped to. |
+| Behind Asset detail | Open a photo. Swipe right until the screen reader reaches the end, then move a finger over the whole screen. | Only the photo and Asset detail's own text and buttons are reached: no cell, no tab, and not the dark bar. |
+| Stepping between photos | With the screen reader on the photo, swipe up, then down. In TalkBack, also try the volume keys. | The next photo shows, then the previous one, and each is read out. |
+| Previous and Next | Set "Stepping with a screen reader" to "Previous and Next", and open a photo. | A button at each side of the photo steps to the next or previous photo, which is read out. The buttons show only while a screen reader is on. |
+| Closing Asset detail | Step forward a few photos, then close Asset detail: with the Close button, with a two-finger scrub on the iPad, and with Back on Android. | The screen reader is on the cell of the photo that was open. |
+| Largest text | Screen reader off. Set the phone's text size to the largest, open Photos, and jump to a few dates. | Day headers are taller and show their whole text, no photo overlaps a header, and after each jump the day's first row is right under its header. |
+| Reduced motion | Screen reader off. Turn on Reduce Motion on the iPad, or Remove animations on Android. Open a photo, drag it a little and let go, then drag it down to close it. | The photo fades in and out in place and never grows out of its cell, and it still follows the finger. |
+| Smart Invert | On the iPad only, screen reader off. Turn on Smart Invert. | Photos, faces and videos keep their colors on every screen, and everything else is inverted. |
+
+"Motion: Reduced" imitates the phone's setting, so that the fade can be seen on a Mac. On a phone, test with the phone's own setting, because Reanimated reacts only to that one.

@@ -30,7 +30,8 @@ export function YearsMonths({ list, level, setLevel, here, onPick }: Props) {
           keyExtractor={(m) => `${m.year}-${m.month}`} initialScrollIndex={index} getItemLayout={(_, i) => ({ index: i, length: height, offset: height * i })}
           renderItem={({ item }) => (
             <Pressable style={{ height, padding: 8 }} onPress={() => (onPick(item.day), setLevel(level === 'years' ? 'months' : 'all'))}>
-              <Image source={source('full', list.asset(item.start))} placeholder={source('grid', list.asset(item.start))} placeholderContentFit="cover" contentFit="cover" style={styles.card} />
+              <Image source={source('full', list.asset(item.start))} placeholder={source('grid', list.asset(item.start))} placeholderContentFit="cover" contentFit="cover" style={styles.card}
+                accessibilityIgnoresInvertColors />
               <View style={styles.caption}>
                 <Text style={styles.title}>{level === 'years' ? item.year : `${monthName(item.month)} ${item.year}`}</Text>
                 <Text style={{ color: '#fff' }}>{item.count.toLocaleString('en-US')}</Text>

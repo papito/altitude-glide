@@ -1,3 +1,4 @@
+import { Link } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useTheme } from '@/theme';
@@ -22,6 +23,8 @@ export default function Account() {
       {row('Server address', 'http://nas:8080')}
       {row('Connection', 'Not encrypted')}
       {row('Cached photos', '212 MB')}
+      {/* The link replaces this screen: iOS would open the new screen underneath a modal that stays open. */}
+      <Link href="/tests" replace style={{ color: theme.accent, fontSize: 16, paddingVertical: 13 }}>Phone tests (prototype)</Link>
       <Text style={{ color: theme.text, fontSize: 18, fontWeight: '700', marginTop: 24 }}>App icon ideas</Text>
       <View style={{ flexDirection: 'row', gap: 20, marginTop: 10 }}>
         {icons.map(({ name, back, line }) => (

@@ -5,6 +5,7 @@ import { type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, S
 import { GestureDetector, useNativeGesture, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { moveFocus } from '@/a11y';
 import { type PhotoList, formatDay, formatMonth, loadDays } from '@/data/library';
 import { knobs, turn, values } from '@/proto/knobs';
 import { probe, stats } from '@/proto/probe';
@@ -14,11 +15,10 @@ import { openViewer } from '@/viewer/viewer-store';
 import { CalendarJump } from './calendar-jump';
 import { type Layout, type Row, buildLayout, dayAt, rectOf, rowAt } from './layout';
 import { type EngineHandle, ListEngine } from './list-engine';
-import { DayHeader, PhotoRow } from './row';
+import { DayHeader, PhotoRow, type Targets, keep } from './row';
 import { Scrubber } from './scrubber';
 import { YearsMonths } from './years-months';
 
-const DAY_HEIGHT = 40;
 const BOTTOM = 140;
 
 type Props = { list: PhotoList; top?: { height: number; element: ReactNode }; main?: boolean };
@@ -31,10 +31,12 @@ export function PhotoGrid({ list, top, main = false }: Props) {
   const theme = useTheme();
   const { engine, columns, gap, shape, dates, jump, triage } = knobs.use((k) => k);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  // Measured, because text of different sizes grows by different amounts when the phone's text size goes up.
+  const [dayHeight, setDayHeight] = useState(0);
   const topHeight = top?.height ?? 0;
   const layout = useMemo(
-    () => (size.width ? buildLayout(list, { width: size.width, columns: Number(columns), gap: Number(gap), shape, dayHeight: DAY_HEIGHT, topHeight }) : null),
-    [list, size.width, columns, gap, shape, topHeight],
+    () => (size.width && dayHeight ? buildLayout(list, { width: size.width, columns: Number(columns), gap: Number(gap), shape, dayHeight, topHeight }) : null),
+    [list, size.width, dayHeight, columns, gap, shape, topHeight],
   );
 
   const box = useRef<HostInstance>(null);
@@ -84,6 +86,17 @@ export function PhotoGrid({ list, top, main = false }: Props) {
   }, [moved]);
   const toDay = useCallback((day: number) => live.current.layout && scrollTo(live.current.layout.dayY[day]), [scrollTo]);
 
+  const [targets] = useState<Targets>(() => new Map());
+  // Waits for the row to be mounted, and for whatever was over the grid to be gone.
+  const focusOn = useCallback((key: string, wait: number) => {
+    let tries = 0;
+    const go = () => {
+      if (targets.has(key)) moveFocus(targets.get(key));
+      else if (tries++ < 20) setTimeout(go, 100);
+    };
+    setTimeout(go, wait);
+  }, [targets]);
+
   // The photo under the fingers stays there when the columns change.
   const anchor = useRef<{ pos: number; focal: number } | null>(null);
   const previous = useRef<Layout | null>(null);
@@ -113,7 +126,8 @@ export function PhotoGrid({ list, top, main = false }: Props) {
   const stretch = useSharedValue(1);
   // On Android a scroll started by the first finger would otherwise keep the pinch from ever starting.
   const scrollEnabled = useSharedValue(true);
-  const scrollGesture = useNativeGesture({ enabled: scrollEnabled });
+  // A config made anew on each render gives a new gesture, and the list then gets a new scroll view that starts at the top.
+  const scrollGesture = useNativeGesture(useMemo(() => ({ enabled: scrollEnabled }), [scrollEnabled]));
   const pinch = usePinchGesture({
     simultaneousWith: scrollGesture,
     onBegin: () => { 'worklet'; scrollEnabled.set(false); },
@@ -152,21 +166,22 @@ export function PhotoGrid({ list, top, main = false }: Props) {
         reveal: (p) => {
           const { layout: l, size: s } = live.current;
           const r = rectOf(l!, p);
-          const visible = r.y >= at.current.offset + DAY_HEIGHT && r.y + r.height <= at.current.offset + s.height - 90;
+          const visible = r.y >= at.current.offset + l!.dayHeight && r.y + r.height <= at.current.offset + s.height - 90;
           if (!visible) scrollTo(r.y - s.height / 2 + r.height / 2);
         },
+        focus: (p) => focusOn(`cell${p}`, 100),
       });
     });
-  }, [list, scrollTo]);
+  }, [focusOn, list, scrollTo]);
 
   const topElement = top?.element;
   const renderRow = useCallback((row: Row) => {
     if (row.kind === 'top') return <View style={{ height: row.height }}>{topElement}</View>;
-    if (row.kind === 'day') return <DayHeader list={list} day={row.day} theme={theme} height={row.height} />;
-    return <PhotoRow row={row} layout={layout!} theme={theme} triage={triage} onOpen={onOpen} />;
+    if (row.kind === 'day') return <DayHeader ref={keep(targets, `day${row.day}`)} day={list.days[row.day]} theme={theme} height={row.height} />;
+    return <PhotoRow row={row} layout={layout!} theme={theme} triage={triage} onOpen={onOpen} targets={targets} />;
     // `theme` is a new object each time; the scheme and the page color tell its values apart.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, list, onOpen, theme.scheme, theme.page, topElement, triage]);
+  }, [layout, list, onOpen, targets, theme.scheme, theme.page, topElement, triage]);
 
   useEffect(() => {
     activeGrid.current = async () => {
@@ -197,6 +212,9 @@ export function PhotoGrid({ list, top, main = false }: Props) {
   return (
     <View ref={box} style={{ flex: 1, backgroundColor: theme.page, overflow: 'hidden' }} collapsable={false}
       onLayout={({ nativeEvent: { layout: l } }) => l.width > 0 && setSize({ width: l.width, height: l.height })}>
+      <View style={styles.measure} aria-hidden pointerEvents="none" onLayout={({ nativeEvent: { layout: l } }) => l.height > 0 && setDayHeight(l.height)}>
+        <DayHeader day={{ date: null, start: 0, count: 0 }} theme={theme} />
+      </View>
       {layout && (
         <GestureDetector gesture={pinch}>
           <Animated.View style={[{ flex: 1 }, stretched]}>
@@ -208,7 +226,8 @@ export function PhotoGrid({ list, top, main = false }: Props) {
         <DateOverlay here={here} layout={layout} offset={offset} pill={dates === 'pill'} onPress={jump === 'calendar' ? () => setCalendar(true) : undefined} />
       )}
       {layout && list.dated && jump === 'scrubber' && <Scrubber layout={layout} viewport={size.height} bottom={BOTTOM} offset={offset} here={here} scrollTo={scrollTo} />}
-      {layout && list.dated && jump === 'calendar' && <CalendarJump list={list} open={calendar} onOpen={() => setCalendar(true)} onClose={() => setCalendar(false)} onPick={toDay} here={here} />}
+      {layout && list.dated && jump === 'calendar' && <CalendarJump list={list} open={calendar} onOpen={() => setCalendar(true)} onClose={() => setCalendar(false)} here={here}
+        onPick={(day) => { toDay(day); focusOn(`day${day}`, 600); }} />}
       {zooming && <YearsMonths list={list} level={level} setLevel={setLevel} here={here} onPick={toDay} />}
     </View>
   );
@@ -226,7 +245,7 @@ function DateOverlay({ here, layout, offset, pill, onPress }: OverlayProps) {
   const first = layout.dayY[0];
   const style = useAnimatedStyle(() => ({
     opacity: offset.get() < first ? 0 : 1,
-    transform: [{ translateY: pill ? 0 : Math.min(0, next - offset.get() - DAY_HEIGHT) }],
+    transform: [{ translateY: pill ? 0 : Math.min(0, next - offset.get() - layout.dayHeight) }],
   }));
   if (pill) {
     return (
@@ -236,14 +255,15 @@ function DateOverlay({ here, layout, offset, pill, onPress }: OverlayProps) {
     );
   }
   return (
-    <Animated.View style={[styles.sticky, style]} onTouchEnd={onPress}>
-      <DayHeader list={layout.list} day={day} theme={theme} height={DAY_HEIGHT} />
+    <Animated.View style={[styles.sticky, style]} onTouchEnd={onPress} aria-hidden>
+      <DayHeader day={layout.list.days[day]} theme={theme} height={layout.dayHeight} />
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   sticky: { position: 'absolute', top: 0, left: 0, right: 0 },
+  measure: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
   pill: { position: 'absolute', top: 10, alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 18 },
 });
 

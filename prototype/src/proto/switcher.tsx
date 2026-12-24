@@ -44,17 +44,18 @@ export function Switcher() {
   return (
     <>
       {all.hud === 'on' && <Hud testing={testing} />}
-      <View style={[styles.bar, viewing ? { top: 110 } : { bottom: 104 }]}>
-        <Text style={styles.arrow} onPress={() => turn(knob, -1)} accessibilityLabel="Previous variant">‹</Text>
+      {/* Hidden from a screen reader while Asset detail is open, so that a test of what can be reached there finds only Asset detail. */}
+      <View style={[styles.bar, viewing ? { top: 110 } : { bottom: 104 }]} aria-hidden={viewing}>
+        <Text style={styles.arrow} onPress={() => turn(knob, -1)} accessibilityRole="button" accessibilityLabel="Previous variant">‹</Text>
         <Text style={styles.label} onPress={() => setOpen(true)} numberOfLines={1}>{titles[knob]}: {label}</Text>
-        <Text style={styles.arrow} onPress={() => turn(knob, 1)} accessibilityLabel="Next variant">›</Text>
-        <Text style={styles.gear} onPress={() => setOpen(true)} accessibilityLabel="All prototype options">⚙︎</Text>
+        <Text style={styles.arrow} onPress={() => turn(knob, 1)} accessibilityRole="button" accessibilityLabel="Next variant">›</Text>
+        <Text style={styles.gear} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="All prototype options">⚙︎</Text>
       </View>
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <ScrollView style={{ backgroundColor: '#1a1033' }} contentContainerStyle={{ padding: 18, paddingTop: 28, gap: 16, paddingBottom: 60 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={styles.heading}>Prototype options</Text>
-            <Text style={[styles.heading, { color: '#ffd84d' }]} onPress={() => setOpen(false)}>Done</Text>
+            <Text style={[styles.heading, { color: '#ffd84d' }]} onPress={() => setOpen(false)} accessibilityRole="button">Done</Text>
           </View>
           <View style={{ gap: 6 }}>
             <Text style={{ color: '#cbbdf0' }}>My own Library. {status}</Text>
@@ -66,7 +67,8 @@ export function Switcher() {
               <Text style={{ color: '#cbbdf0' }}>{titles[k]}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {values(k).map((o) => (
-                  <Pressable key={o.value} onPress={() => knobs.set({ [k]: o.value })} style={[styles.option, all[k] === o.value && { backgroundColor: '#ffd84d' }]}>
+                  <Pressable key={o.value} onPress={() => knobs.set({ [k]: o.value })} style={[styles.option, all[k] === o.value && { backgroundColor: '#ffd84d' }]}
+                    accessibilityRole="button" accessibilityLabel={`${titles[k]}: ${o.label}`} accessibilityState={{ selected: all[k] === o.value }}>
                     <Text style={{ color: all[k] === o.value ? '#000' : '#fff', fontWeight: '600' }}>{o.label}</Text>
                   </Pressable>
                 ))}

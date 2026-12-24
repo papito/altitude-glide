@@ -15,6 +15,12 @@ export const options = {
   engine: { flatlist: 'FlatList', flashlist: 'FlashList', legend: 'Legend List' },
   latency: { 0: '0', 200: '200', 1000: '1000' },
   hud: { off: 'Off', on: 'On' },
+  results: { inside: 'Inside the tab', over: 'Over the tabs' },
+  stepping: { swipe: 'Swipe up or down', buttons: 'Previous and Next' },
+  motion: { system: 'Phone', reduced: 'Reduced' },
+  search: { screen: 'In the screen', header: 'In the header' },
+  tabbar: { band: 'On a solid band', platform: 'As the phone draws it' },
+  place: { below: 'Below the cover', band: 'On a band' },
 } as const;
 
 export type Knob = keyof typeof options;
@@ -23,12 +29,16 @@ export type Knobs = { [K in Knob]: `${Extract<keyof (typeof options)[K], string 
 export const titles: Record<Knob, string> = {
   explore: 'Explore', jump: 'Jump to a date', details: 'Photo details', shape: 'Photo shape', columns: 'Columns',
   gap: 'Spacing', dates: 'Date headers', triage: 'Triaged mark', palette: 'Background', scheme: 'Theme',
-  engine: 'List engine', latency: 'Server delay, ms', hud: 'Measurements',
+  engine: 'List engine', latency: 'Server delay, ms', hud: 'Measurements', results: 'Results open',
+  stepping: 'Stepping with a screen reader', motion: 'Motion', search: 'Search field',
+  tabbar: 'Tab bar', place: 'Location names',
 };
 
 export const knobs = createStore<Knobs>({
   explore: 'shelves', jump: 'calendar', details: 'under', shape: 'fit', columns: '4', gap: '2', dates: 'sticky',
   triage: 'dot', palette: 'altitude', scheme: 'system', engine: 'flatlist', latency: '200', hud: 'off',
+  results: 'inside', stepping: 'swipe', motion: 'system', search: 'screen',
+  tabbar: 'band', place: 'below',
 });
 
 export const values = <K extends Knob>(knob: K) =>

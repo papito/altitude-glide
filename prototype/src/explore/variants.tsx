@@ -4,12 +4,14 @@ import { useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { type Item, topFolders, useLibrary } from '@/data/library';
+import { knobs } from '@/proto/knobs';
 import { useTheme } from '@/theme';
-import { AlbumCard, FullList, type Kind, LineRow, PersonCard, itemsFor, kinds } from './lists';
+import { AlbumCard, FullList, type Kind, LineRow, PersonCard, itemsFor, kinds, useOpen, useOver } from './lists';
 
 const useSeeAll = () => {
   const router = useRouter();
-  return (kind: Kind) => router.push({ pathname: '/all/[kind]', params: { kind } });
+  const over = useOver();
+  return (kind: Kind) => router.push({ pathname: over ? '/over/all/[kind]' : '/all/[kind]', params: { kind } });
 };
 
 /** A: everything on one page, a shelf each, folders as a plain list. */
@@ -41,14 +43,22 @@ export function Shelves() {
 }
 
 function LocationCard({ item }: { item: Item }) {
-  const router = useRouter();
+  const theme = useTheme();
+  const open = useOpen('location');
+  const below = knobs.use((k) => k.place) === 'below';
   return (
-    <Pressable onPress={() => router.push({ pathname: '/list/[kind]/[id]', params: { kind: 'location', id: item.id } })}>
-      <Image source={item.cover} style={{ width: 200, height: 110, borderRadius: 10 }} />
-      <View style={styles.over}>
-        <Text style={styles.overTitle}>{item.name}</Text>
-        {item.group && <Text style={{ color: '#eee', fontSize: 12 }}>{item.group}</Text>}
+    <Pressable style={{ width: 200, gap: 4 }} onPress={() => open(item)} accessibilityRole="button">
+      <View style={{ borderRadius: 10, overflow: 'hidden' }}>
+        <Image source={item.cover} style={{ width: 200, height: 110, backgroundColor: theme.raised }} accessibilityIgnoresInvertColors />
+        {!below && (
+          <View style={styles.over}>
+            <Text maxFontSizeMultiplier={2} numberOfLines={1} style={styles.overTitle}>{item.name}</Text>
+            {item.group && <Text maxFontSizeMultiplier={2} numberOfLines={1} style={{ color: '#eee', fontSize: 12 }}>{item.group}</Text>}
+          </View>
+        )}
       </View>
+      {below && <Text maxFontSizeMultiplier={2} numberOfLines={1} style={{ color: theme.text, fontSize: 14, fontWeight: '500' }}>{item.name}</Text>}
+      {below && item.group && <Text maxFontSizeMultiplier={2} numberOfLines={1} style={{ color: theme.dim, fontSize: 12 }}>{item.group}</Text>}
     </Pressable>
   );
 }
@@ -81,7 +91,7 @@ export function Index() {
         <Pressable key={kind} style={[styles.door, { width: size, backgroundColor: theme.raised }]} onPress={() => seeAll(kind)}>
           <View style={styles.preview}>
             {itemsFor(library, kind).slice(0, 4).map((item) => (
-              <Image key={item.id} source={item.cover} style={{ width: tile, height: tile, borderRadius: kind === 'person' ? tile / 2 : 6 }} />
+              <Image key={item.id} source={item.cover} style={{ width: tile, height: tile, borderRadius: kind === 'person' ? tile / 2 : 6 }} accessibilityIgnoresInvertColors />
             ))}
           </View>
           <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700' }}>{title}</Text>
@@ -94,8 +104,8 @@ export function Index() {
 
 const styles = StyleSheet.create({
   shelfTitle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 16 },
-  over: { position: 'absolute', left: 10, bottom: 8 },
-  overTitle: { color: '#fff', fontWeight: '700', fontSize: 15, textShadowColor: '#000', textShadowRadius: 6 },
+  over: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: 'rgba(0, 0, 0, 0.6)' },
+  overTitle: { color: '#fff', fontWeight: '700', fontSize: 15 },
   index: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, padding: 16, paddingBottom: 160 },
   door: { borderRadius: 16, padding: 10, gap: 2 },
   preview: { minHeight: 120, flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },

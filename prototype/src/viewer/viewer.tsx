@@ -5,11 +5,12 @@ import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, type HostInstance, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, useExclusiveGestures, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
-import Animated, { type SharedValue, interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { type SharedValue, ReduceMotion, interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
+import { labelOf, moveFocus, useReducedMotion, useScreenReader } from '@/a11y';
 import { type Asset, formatDay, formatTime, library, source } from '@/data/library';
 import type { Rect } from '@/grid/layout';
 import { knobs } from '@/proto/knobs';
@@ -18,6 +19,15 @@ import { type Entry, closeViewer, viewers } from './viewer-store';
 
 const SPACE = 16;
 const MAX_ZOOM = 6;
+// Left to itself, Reanimated jumps to the end of an animation when the phone asks for less motion, so a fade would pop.
+const FADE = { duration: 220, reduceMotion: ReduceMotion.Never };
+
+/** With less motion, whatever would have flown to its place fades in there instead. */
+function fadeIn(fade: SharedValue<number>) {
+  'worklet';
+  fade.set(0);
+  fade.set(withTiming(1, FADE));
+}
 
 export function ViewerHost() {
   const { stack, hidden } = viewers.use((v) => v);
@@ -32,9 +42,16 @@ function Viewer({ entry }: { entry: Entry }) {
   const { list, behind } = entry;
   const { width: W, height: H } = useWindowDimensions();
   const details = knobs.use((k) => k.details);
+  const stepping = knobs.use((k) => k.stepping);
+  const reader = useScreenReader();
+  const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
   const [current, setCurrent] = useState(entry.pos);
-  const [chrome, setChrome] = useState(true);
+  const [wanted, setChrome] = useState(true);
+  // A tap would otherwise take the buttons away from someone who can't see that they are gone.
+  const chrome = wanted || reader;
+  const [panelOpen, setPanelOpen] = useState(false);
+  const photo = useRef<HostInstance>(null);
   const [original, setOriginal] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -44,6 +61,7 @@ function Viewer({ entry }: { entry: Entry }) {
   // past what a 32-bit float can place exactly.
   const page = useSharedValue(entry.pos);
   const open = useSharedValue(entry.opened ? 1 : 0);
+  const fade = useSharedValue(1);
   const panel = useSharedValue(0);
   const [dx, dy, scale, tx, ty] = [useSharedValue(0), useSharedValue(0), useSharedValue(1), useSharedValue(0), useSharedValue(0)];
   const [startPage, startScale, startX, startY, startPanel, focalX, focalY] =
@@ -53,8 +71,10 @@ function Viewer({ entry }: { entry: Entry }) {
   const last = list.count - 1;
 
   useEffect(() => {
-    open.set(withTiming(1, { duration: 260 }));
+    open.set(withTiming(1, { ...FADE, duration: 260 }));
     entry.opened = true;
+    const arrived = setTimeout(() => moveFocus(photo.current), 300);
+    return () => clearTimeout(arrived);
   }, [entry, open]);
 
   const asset = list.asset(current);
@@ -80,16 +100,32 @@ function Viewer({ entry }: { entry: Entry }) {
     setPlaying(false);
     behind.reveal(entry.pos);
     setOrigin(behind.rect(entry.pos));
-    const quick = { duration: 220 };
-    [dx, dy, tx, ty, panel].forEach((v) => v.set(withTiming(0, quick)));
-    scale.set(withTiming(1, quick));
-    open.set(withTiming(0, quick, () => { 'worklet'; scheduleOnRN(closeViewer); }));
-  }, [behind, dx, dy, entry, open, panel, scale, tx, ty]);
+    const gone = () => {
+      closeViewer();
+      behind.focus(entry.pos);
+    };
+    // With less motion the photo fades where the finger left it.
+    if (!reduced) {
+      [dx, dy, tx, ty, panel].forEach((v) => v.set(withTiming(0, FADE)));
+      scale.set(withTiming(1, FADE));
+    }
+    open.set(withTiming(0, FADE, () => { 'worklet'; scheduleOnRN(gone); }));
+  }, [behind, dx, dy, entry, open, panel, reduced, scale, tx, ty]);
 
   const showDetails = useCallback((show: boolean) => {
-    if (knobs.get().details === 'sheet') setSheet(show);
-    else panel.set(withSpring(show ? 1 : 0, { duration: 350, dampingRatio: 1 }));
-  }, [panel]);
+    if (knobs.get().details === 'sheet') return setSheet(show);
+    setPanelOpen(show);
+    if (!reduced) return panel.set(withSpring(show ? 1 : 0, { duration: 350, dampingRatio: 1 }));
+    panel.set(show ? 1 : 0);
+    fadeIn(fade);
+  }, [fade, panel, reduced]);
+
+  const step = (by: number) => {
+    const to = Math.max(0, Math.min(last, Math.round(page.get()) + by));
+    if (to === Math.round(page.get())) return;
+    page.set(to);
+    AccessibilityInfo.announceForAccessibility(labelOf(list.asset(to)));
+  };
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -149,11 +185,18 @@ function Viewer({ entry }: { entry: Entry }) {
       if (axis.get() === 'page') {
         const flick = Math.abs(e.velocityX) > 400 ? -Math.sign(e.velocityX) * 0.5 : 0;
         const from = Math.round(startPage.get());
-        const to = Math.max(from - 1, Math.min(from + 1, Math.round(page.get() + flick)));
-        page.set(withSpring(Math.max(0, Math.min(last, to)), { duration: 300, dampingRatio: 1 }));
+        const to = Math.max(0, Math.min(last, Math.max(from - 1, Math.min(from + 1, Math.round(page.get() + flick)))));
+        if (reduced) {
+          page.set(to);
+          fadeIn(fade);
+        } else page.set(withSpring(to, { duration: 300, dampingRatio: 1 }));
       } else if (axis.get() === 'dismiss') {
         if (dy.get() > 90 || e.velocityY > 700) scheduleOnRN(close);
-        else {
+        else if (reduced) {
+          dx.set(0);
+          dy.set(0);
+          fadeIn(fade);
+        } else {
           dx.set(withSpring(0));
           dy.set(withSpring(0));
         }
@@ -220,25 +263,30 @@ function Viewer({ entry }: { entry: Entry }) {
   const gestures = useSimultaneousGestures(pan, pinch, useExclusiveGestures(twice, tap));
 
   const backdrop = useAnimatedStyle(() => ({ opacity: open.get() * interpolate(dy.get(), [0, 300], [1, 0.2], 'clamp') }));
-  const lifted = useAnimatedStyle(() => ({ transform: [{ translateY: -panel.get() * H * 0.3 }] }));
-  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: H * (1 - 0.6 * panel.get()) }] }));
+  const lifted = useAnimatedStyle(() => ({ opacity: fade.get(), transform: [{ translateY: -panel.get() * H * 0.3 }] }));
+  const sheetStyle = useAnimatedStyle(() => ({ opacity: open.get() * fade.get(), transform: [{ translateY: H * (1 - 0.6 * panel.get()) }] }));
   const chromeStyle = useAnimatedStyle(() => ({ opacity: open.get() * interpolate(dy.get(), [0, 60], [1, 0], 'clamp') }));
 
   const pages = [current - 1, current, current + 1].filter((p) => p >= 0 && p <= last);
   return (
-    <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+    <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={close}>
       <StatusBar style="light" hidden={!chrome} animated />
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, backdrop]} />
       <GestureDetector gesture={gestures}>
         <Animated.View style={[StyleSheet.absoluteFill, lifted]} collapsable={false}>
           {pages.map((pos) => (
             <Page key={pos} pos={pos} asset={list.asset(pos)} page={page} screen={{ W, H }} active={pos === current} origin={origin}
-              motion={{ open, dx, dy, scale, tx, ty }} original={original && pos === current} />
+              motion={{ open, dx, dy, scale, tx, ty }} original={original && pos === current} reduced={reduced} />
           ))}
+          {/* The same view whichever photo shows, so that a screen reader stays on it from one photo to the next. */}
+          <View ref={photo} style={{ position: 'absolute', left: fit.x, top: fit.y, width: fit.width, height: fit.height }} accessible accessibilityLabel={labelOf(asset)}
+            accessibilityRole={stepping === 'swipe' ? 'adjustable' : 'image'}
+            accessibilityActions={stepping === 'swipe' ? [{ name: 'increment' }, { name: 'decrement' }] : undefined}
+            onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)} />
         </Animated.View>
       </GestureDetector>
       {asset.kind === 'video' && !playing && chrome && (
-        <Pressable style={styles.play} onPress={() => setPlaying(true)} accessibilityLabel="Play">
+        <Pressable style={styles.play} onPress={() => setPlaying(true)} accessibilityRole="button" accessibilityLabel="Play">
           <SymbolView name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }} size={34} tintColor="#fff" />
         </Pressable>
       )}
@@ -251,8 +299,14 @@ function Viewer({ entry }: { entry: Entry }) {
               <Text style={styles.title}>{formatDay(asset.date)}</Text>
               {asset.date !== null && <Text style={styles.subtitle}>{formatTime(asset.date)}</Text>}
             </View>
-            <View style={{ width: 44 }} />
+            <View style={{ width: 48 }} />
           </View>
+          {reader && stepping === 'buttons' && (
+            <View style={styles.steps} pointerEvents="box-none">
+              <Icon name={{ ios: 'arrow.left', android: 'chevron_left', web: 'chevron_left' }} label="Previous" onPress={current > 0 ? () => step(-1) : undefined} round />
+              <Icon name={{ ios: 'arrow.right', android: 'chevron_right', web: 'chevron_right' }} label="Next" onPress={current < last ? () => step(1) : undefined} round />
+            </View>
+          )}
           <View style={[styles.bottom, { paddingBottom: insets.bottom + 8 }]}>
             {details === 'caption' && (
               <Pressable style={{ gap: 8, paddingHorizontal: 16 }} onPress={() => showDetails(true)}>
@@ -269,7 +323,7 @@ function Viewer({ entry }: { entry: Entry }) {
         </Animated.View>
       )}
       {under
-        ? <Animated.View style={[styles.panel, { height: H * 0.6 }, sheetStyle]}><Details asset={asset} onClose={() => showDetails(false)} /></Animated.View>
+        ? <Animated.View style={[styles.panel, { height: H * 0.6 }, sheetStyle]} aria-hidden={!panelOpen}><Details asset={asset} onClose={() => showDetails(false)} /></Animated.View>
         : <DetailsSheet asset={asset} open={sheet} onClose={() => setSheet(false)} />}
     </View>
   );
@@ -278,19 +332,21 @@ function Viewer({ entry }: { entry: Entry }) {
 type Motion = Record<'open' | 'dx' | 'dy' | 'scale' | 'tx' | 'ty', SharedValue<number>>;
 type PageProps = {
   pos: number; asset: Asset; page: SharedValue<number>; screen: { W: number; H: number }; active: boolean; origin: Rect; motion: Motion; original: boolean;
+  reduced: boolean;
 };
 
-function Page({ pos, asset, page, screen: { W, H }, active, origin, motion, original }: PageProps) {
+function Page({ pos, asset, page, screen: { W, H }, active, origin, motion, original, reduced }: PageProps) {
   const fit = fitted(asset, W, H);
   const { open, dx, dy, scale, tx, ty } = motion;
   const place = useAnimatedStyle(() => ({ transform: [{ translateX: (pos - page.get()) * (W + SPACE) }] }));
   const box = useAnimatedStyle(() => {
-    if (!active) return { left: fit.x, top: fit.y, width: fit.width, height: fit.height, transform: [] };
+    if (!active) return { left: fit.x, top: fit.y, width: fit.width, height: fit.height, opacity: 1, transform: [] };
     const o = open.get();
-    const mix = (a: number, b: number) => a + (b - a) * o;
+    const mix = (a: number, b: number) => (reduced ? b : a + (b - a) * o);
     const shrink = interpolate(dy.get(), [0, 400], [1, 0.6], 'clamp');
     return {
       left: mix(origin.x, fit.x), top: mix(origin.y, fit.y), width: mix(origin.width, fit.width), height: mix(origin.height, fit.height),
+      opacity: reduced ? o : 1,
       transform: [{ translateX: tx.get() + dx.get() }, { translateY: ty.get() + dy.get() }, { scale: scale.get() * shrink }],
     };
   });
@@ -298,10 +354,11 @@ function Page({ pos, asset, page, screen: { W, H }, active, origin, motion, orig
     <Animated.View style={[StyleSheet.absoluteFill, place]} pointerEvents="none">
       <Animated.View style={[{ position: 'absolute', overflow: 'hidden' }, box]}>
         <Image source={source('full', asset)} placeholder={source('grid', asset)} placeholderContentFit="cover" contentFit="cover"
-          style={StyleSheet.absoluteFill} cachePolicy="memory-disk" priority={active ? 'high' : 'normal'} transition={0} />
+          style={StyleSheet.absoluteFill} cachePolicy="memory-disk" priority={active ? 'high' : 'normal'} transition={0} accessibilityIgnoresInvertColors />
         {original && asset.kind === 'photo' && asset.zoom && (
           // Without `allowDownscaling={false}`, expo-image shrinks the original to the unzoomed view.
-          <Image source={source('original', asset)} contentFit="cover" style={StyleSheet.absoluteFill} allowDownscaling={false} cachePolicy="disk" transition={150} />
+          <Image source={source('original', asset)} contentFit="cover" style={StyleSheet.absoluteFill} allowDownscaling={false} cachePolicy="disk" transition={150}
+            accessibilityIgnoresInvertColors />
         )}
       </Animated.View>
     </Animated.View>
@@ -320,7 +377,7 @@ function Player({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }]}>
-      <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
+      <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" accessibilityIgnoresInvertColors />
       <View style={{ position: 'absolute', top: insets.top + 4, left: 8 }}>
         <Icon name={{ ios: 'xmark', android: 'close', web: 'close' }} label="Stop" onPress={onClose} />
       </View>
@@ -328,9 +385,9 @@ function Player({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   );
 }
 
-function Icon({ name, label, onPress }: { name: SymbolViewProps['name']; label: string; onPress?: () => void }) {
+function Icon({ name, label, onPress, round }: { name: SymbolViewProps['name']; label: string; onPress?: () => void; round?: boolean }) {
   return (
-    <Pressable style={styles.icon} onPress={onPress} disabled={!onPress} accessibilityLabel={label} accessibilityRole="button">
+    <Pressable style={[styles.icon, round && styles.round]} onPress={onPress} disabled={!onPress} accessibilityLabel={label} accessibilityRole="button">
       <SymbolView name={name} size={24} tintColor="#fff" />
     </Pressable>
   );
@@ -360,7 +417,9 @@ const styles = StyleSheet.create({
   subtitle: { color: '#ddd', fontSize: 12 },
   bottom: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingTop: 10, gap: 6, backgroundColor: '#0007' },
   actions: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16 },
-  icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  round: { borderRadius: 24, backgroundColor: '#0008' },
+  steps: { position: 'absolute', top: '50%', left: 8, right: 8, marginTop: -24, flexDirection: 'row', justifyContent: 'space-between' },
   play: { position: 'absolute', top: '50%', left: '50%', width: 76, height: 76, marginLeft: -38, marginTop: -38, borderRadius: 38, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0008' },
   panel: { position: 'absolute', left: 0, right: 0, top: 0 },
 });

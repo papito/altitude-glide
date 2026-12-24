@@ -44,3 +44,6 @@ example
 
 # Pexels photos: their license forbids redistribution
 /samples/
+
+# Phone tests: generated certificates, keys and test media
+/phone-tests/

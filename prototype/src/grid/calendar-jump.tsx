@@ -1,6 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { useMemo } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { plural } from '@/a11y';
 import { type PhotoList, monthName } from '@/data/library';
 import { useTheme } from '@/theme';
 import { type Month, monthsOf } from './months';
@@ -25,29 +26,33 @@ export function CalendarJump({ list, open, onOpen, onClose, onPick, here }: Prop
   };
   return (
     <>
-      <Pressable style={[styles.button, { backgroundColor: theme.raised }]} onPress={onOpen} accessibilityLabel="Jump to a date">
+      <Pressable style={[styles.button, { backgroundColor: theme.raised }]} onPress={onOpen} accessibilityRole="button" accessibilityLabel="Jump to a date">
         <SymbolView name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }} size={24} tintColor={theme.accent} />
       </Pressable>
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
         <View style={{ flex: 1, backgroundColor: theme.page }}>
           <View style={styles.bar}>
-            <Text style={{ color: theme.text, fontSize: 18, fontWeight: '700' }}>Jump to a date</Text>
-            <Text style={{ color: theme.accent, fontSize: 17 }} onPress={onClose}>Close</Text>
+            <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 18, fontWeight: '700' }}>Jump to a date</Text>
+            <Text accessibilityRole="button" style={{ color: theme.accent, fontSize: 17 }} onPress={onClose}>Close</Text>
           </View>
           <FlatList data={years} keyExtractor={({ year }) => `${year}`} contentContainerStyle={{ paddingBottom: 60 }}
-            ListFooterComponent={undated < 0 ? undefined : <Text style={[styles.undated, { color: theme.accent }]} onPress={() => pick(undated)}>No date ({list.days[undated].count})</Text>}
+            ListFooterComponent={undated < 0 ? undefined : (
+              <Text accessibilityRole="button" accessibilityLabel={`No date, ${plural(list.days[undated].count, 'photo')}`} style={[styles.undated, { color: theme.accent }]}
+                onPress={() => pick(undated)}>No date ({list.days[undated].count})</Text>
+            )}
             renderItem={({ item: { year, months } }) => (
               <View style={{ padding: 16, gap: 8 }}>
-                <Text style={{ color: theme.text, fontSize: 20, fontWeight: '700' }}>{year}</Text>
+                <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 20, fontWeight: '700' }}>{year}</Text>
                 <View style={styles.months}>
                   {Array.from({ length: 12 }, (_, m) => {
                     const found = months.find((x) => x.month === m);
                     const here = now?.getUTCFullYear() === year && now.getUTCMonth() === m;
                     return (
-                      <Pressable key={m} disabled={!found} onPress={() => pick(found!.day)}
+                      <Pressable key={m} disabled={!found} onPress={() => pick(found!.day)} accessibilityRole="button" accessibilityState={{ selected: here }}
+                        accessibilityLabel={`${monthName(m)} ${year}, ${found ? plural(found.count, 'photo') : 'no photos'}`}
                         style={[styles.month, { backgroundColor: theme.raised, opacity: found ? 1 : 0.35, borderColor: here ? theme.accent : 'transparent' }]}>
-                        <Text style={{ color: theme.text, fontWeight: '600' }}>{monthName(m).slice(0, 3)}</Text>
-                        <Text style={{ color: theme.dim, fontSize: 11 }}>{found?.count ?? ''}</Text>
+                        <Text maxFontSizeMultiplier={2} style={{ color: theme.text, fontWeight: '600' }}>{monthName(m).slice(0, 3)}</Text>
+                        <Text maxFontSizeMultiplier={2} style={{ color: theme.dim, fontSize: 11 }}>{found?.count ?? ''}</Text>
                         <View style={{ height: 3, borderRadius: 2, backgroundColor: theme.accent, width: `${((found?.count ?? 0) / most) * 100}%` }} />
                       </Pressable>
                     );

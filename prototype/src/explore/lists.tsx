@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useRouter, useSegments } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { type Folder, type Item, type Library, topFolders, useLibrary } from '@/data/library';
+import { type Folder, type Item, type Library, type ListKind, topFolders, useLibrary } from '@/data/library';
+import { knobs } from '@/proto/knobs';
 import { type Theme, useTheme } from '@/theme';
 
 export type Kind = 'folder' | 'album' | 'person' | 'location';
@@ -13,16 +14,29 @@ export const kinds: { kind: Kind; title: string }[] = [
 export const itemsFor = (l: Library, kind: Kind): Item[] => ({ folder: topFolders(l), album: l.albums, person: l.people, location: l.locations })[kind];
 const number = (n: number) => n.toLocaleString('en-US');
 
-function useOpen(kind: Kind) {
+/** A screen that is already over the tabs opens the next one there too, whatever the option says. */
+export function useOver() {
+  const [first] = useSegments();
+  return knobs.use((k) => k.results) === 'over' || first === 'over';
+}
+
+export function useOpenList() {
   const router = useRouter();
-  return (item: Item) => router.push({ pathname: '/list/[kind]/[id]', params: { kind, id: item.id } });
+  const over = useOver();
+  return (kind: ListKind, id: string, from?: 'viewer') =>
+    router.push({ pathname: over ? '/over/list/[kind]/[id]' : '/list/[kind]/[id]', params: { kind, id, ...(from && { from }) } });
+}
+
+export function useOpen(kind: Kind) {
+  const open = useOpenList();
+  return (item: Item) => open(kind, item.id);
 }
 
 export function LineRow({ item, kind, theme }: { item: Item; kind: 'folder' | 'location'; theme: Theme }) {
   const open = useOpen(kind);
   const children = (item as Folder).children?.length ?? 0;
   return (
-    <Pressable style={styles.line} onPress={() => open(item)}>
+    <Pressable style={styles.line} onPress={() => open(item)} accessibilityRole="button">
       <SymbolView size={24} tintColor={theme.accent}
         name={kind === 'folder' ? { ios: 'folder.fill', android: 'folder', web: 'folder' } : { ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' }} />
       <View style={{ flex: 1 }}>
@@ -39,10 +53,10 @@ export function AlbumCard({ item, size }: { item: Item; size: number }) {
   const theme = useTheme();
   const open = useOpen('album');
   return (
-    <Pressable style={{ width: size, gap: 4 }} onPress={() => open(item)}>
-      <Image source={item.cover} style={{ width: size, height: size, borderRadius: 10, backgroundColor: theme.raised }} />
-      <Text numberOfLines={1} style={{ color: theme.text, fontSize: 14, fontWeight: '500' }}>{item.name}</Text>
-      <Text style={{ color: theme.dim, fontSize: 12 }}>{number(item.count)}</Text>
+    <Pressable style={{ width: size, gap: 4 }} onPress={() => open(item)} accessibilityRole="button">
+      <Image source={item.cover} style={{ width: size, height: size, borderRadius: 10, backgroundColor: theme.raised }} accessibilityIgnoresInvertColors />
+      <Text maxFontSizeMultiplier={2} numberOfLines={1} style={{ color: theme.text, fontSize: 14, fontWeight: '500' }}>{item.name}</Text>
+      <Text maxFontSizeMultiplier={2} style={{ color: theme.dim, fontSize: 12 }}>{number(item.count)}</Text>
     </Pressable>
   );
 }
@@ -51,9 +65,9 @@ export function PersonCard({ item, size }: { item: Item; size: number }) {
   const theme = useTheme();
   const open = useOpen('person');
   return (
-    <Pressable style={{ width: size, alignItems: 'center', gap: 4 }} onPress={() => open(item)} accessibilityLabel={item.name}>
-      <Image source={item.cover} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.raised }} />
-      <Text numberOfLines={1} style={{ color: theme.text, fontSize: 13 }}>{item.name}</Text>
+    <Pressable style={{ width: size, alignItems: 'center', gap: 4 }} onPress={() => open(item)} accessibilityRole="button" accessibilityLabel={item.name}>
+      <Image source={item.cover} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.raised }} accessibilityIgnoresInvertColors />
+      <Text maxFontSizeMultiplier={2} numberOfLines={1} style={{ color: theme.text, fontSize: 13 }}>{item.name}</Text>
     </Pressable>
   );
 }

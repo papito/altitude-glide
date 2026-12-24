@@ -3,7 +3,8 @@ import type { PhotoList } from '@/data/library';
 export type Row = { kind: 'top' | 'day' | 'photos'; day: number; start: number; count: number; y: number; height: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Layout = {
-  rows: Row[]; dayY: number[]; height: number; width: number; gap: number; cell: number; shape: 'crop' | 'fit' | 'justified'; list: PhotoList;
+  rows: Row[]; dayY: number[]; height: number; width: number; gap: number; cell: number; dayHeight: number; shape: 'crop' | 'fit' | 'justified';
+  list: PhotoList;
 };
 
 type Options = { width: number; columns: number; gap: number; shape: Layout['shape']; dayHeight: number; topHeight: number };
@@ -40,7 +41,7 @@ export function buildLayout(list: PhotoList, { width, columns, gap, shape, dayHe
       }
     }
   });
-  return { rows, dayY, height: y, width, gap, cell, shape, list };
+  return { rows, dayY, height: y, width, gap, cell, dayHeight, shape, list };
 }
 
 export function aspect(list: PhotoList, pos: number) {

@@ -1,32 +1,32 @@
 import BottomSheet, { BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { type Asset, type Item, type ListKind, formatDay, formatTime, library } from '@/data/library';
+import { useOpenList } from '@/explore/lists';
 import { useTheme } from '@/theme';
 import { hideViewer } from './viewer-store';
 
 export const placeOf = (l?: Item) => (l ? [l.group, l.name].filter(Boolean).join(' › ') : '');
 
-function useOpenList() {
-  const router = useRouter();
+function useOpenFromPhoto() {
+  const open = useOpenList();
   return (kind: ListKind, id: string) => {
     hideViewer();
-    router.push({ pathname: '/list/[kind]/[id]', params: { kind, id, from: 'viewer' } });
+    open(kind, id, 'viewer');
   };
 }
 
 export function PeopleRow({ asset, size, names = true }: { asset: Asset; size: number; names?: boolean }) {
   const theme = useTheme();
-  const openList = useOpenList();
+  const openList = useOpenFromPhoto();
   const found = library().facts(asset).people;
   if (!found.length) return null;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }} style={{ flexGrow: 0 }}>
       {found.map((p) => (
-        <Pressable key={p.id} onPress={() => openList('person', p.id)} style={{ alignItems: 'center', gap: 4, width: size }} accessibilityLabel={p.name}>
-          <Image source={p.cover} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.raised }} />
+        <Pressable key={p.id} onPress={() => openList('person', p.id)} style={{ alignItems: 'center', gap: 4, width: size }} accessibilityRole="button" accessibilityLabel={p.name}>
+          <Image source={p.cover} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.raised }} accessibilityIgnoresInvertColors />
           {names && <Text numberOfLines={1} style={{ color: theme.text, fontSize: 12 }}>{p.name}</Text>}
         </Pressable>
       ))}
@@ -36,7 +36,7 @@ export function PeopleRow({ asset, size, names = true }: { asset: Asset; size: n
 
 function Body({ asset }: { asset: Asset }) {
   const theme = useTheme();
-  const openList = useOpenList();
+  const openList = useOpenFromPhoto();
   const f = library().facts(asset);
   const row = (label: string, value: string, open?: () => void) => (
     <Pressable key={label + value} style={[styles.row, { borderColor: theme.raised }]} onPress={open} disabled={!open}>
@@ -65,7 +65,7 @@ export function Details({ asset, onClose }: { asset: Asset; onClose: () => void 
   const theme = useTheme();
   return (
     <View style={[styles.panel, { backgroundColor: theme.page }]}>
-      <Pressable onPress={onClose} style={styles.handleArea} accessibilityLabel="Close details">
+      <Pressable onPress={onClose} style={styles.handleArea} accessibilityRole="button" accessibilityLabel="Close details">
         <View style={[styles.handle, { backgroundColor: theme.dim }]} />
       </Pressable>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 18 }}><Body asset={asset} /></ScrollView>
