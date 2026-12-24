@@ -21,6 +21,7 @@ export const options = {
   search: { screen: 'In the screen', header: 'In the header' },
   tabbar: { band: 'On a solid band', platform: 'As the phone draws it' },
   place: { below: 'Below the cover', band: 'On a band' },
+  firstRun: { skip: 'Skip', show: 'Show' },
 } as const;
 
 export type Knob = keyof typeof options;
@@ -31,14 +32,14 @@ export const titles: Record<Knob, string> = {
   gap: 'Spacing', dates: 'Date headers', triage: 'Triaged mark', palette: 'Background', scheme: 'Theme',
   engine: 'List engine', latency: 'Server delay, ms', hud: 'Measurements', results: 'Results open',
   stepping: 'Stepping with a screen reader', motion: 'Motion', search: 'Search field',
-  tabbar: 'Tab bar', place: 'Location names',
+  tabbar: 'Tab bar', place: 'Location names', firstRun: 'First run',
 };
 
 export const knobs = createStore<Knobs>({
   explore: 'shelves', jump: 'calendar', details: 'under', shape: 'fit', columns: '4', gap: '2', dates: 'sticky',
   triage: 'dot', palette: 'altitude', scheme: 'system', engine: 'flatlist', latency: '200', hud: 'off',
   results: 'inside', stepping: 'swipe', motion: 'system', search: 'screen',
-  tabbar: 'band', place: 'below',
+  tabbar: 'band', place: 'below', firstRun: 'skip',
 });
 
 export const values = <K extends Knob>(knob: K) =>

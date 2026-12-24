@@ -5,6 +5,7 @@ import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { showLibrary } from '@/data/library';
 import { activeGrid } from '@/grid/photo-grid';
+import { useInside } from '@/session/session';
 import { viewers } from '@/viewer/viewer-store';
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -20,7 +21,8 @@ export function Switcher() {
   const [open, setOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const status = mineStatus.use((m) => m.text);
-  const knob: Knob = viewing ? 'details' : path === '/explore' ? 'explore' : 'jump';
+  const inside = useInside();
+  const knob: Knob = !inside ? 'firstRun' : viewing ? 'details' : path === '/explore' ? 'explore' : 'jump';
   const label = (options[knob] as Record<string, string>)[all[knob]];
   const test = async () => {
     setOpen(false);
