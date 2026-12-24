@@ -1,6 +1,8 @@
 # Glide prototype: navigation, grid and Asset detail
 
-Throwaway code that answers [Navigation, grid and Asset detail](https://github.com/papito/altitude-glide/issues/14). It is not the start of the real app. It runs in Expo Go on SDK 58, and never talks to an Altitude server.
+Throwaway code that answers [Navigation, grid and Asset detail](https://github.com/papito/altitude-glide/issues/14). It is not the start of the real app. It runs in Expo Go on SDK 59, and never talks to an Altitude server.
+
+SDK 59 is in beta, and until early January 2027 the Expo Go in the stores opens only SDK 58. For the Android phone, connect it by USB and press `a` in the dev server. That replaces the phone's Expo Go with the one for SDK 59, which no longer opens SDK 58. An iPad has to wait for the App Store's version.
 
 ## Run it
 
