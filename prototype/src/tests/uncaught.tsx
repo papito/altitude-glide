@@ -10,6 +10,7 @@ function read() {
   replace('Errors that nothing catches', [
     `installCrashLog() was called: ${crashLog.installed ? 'yes' : 'no'}`,
     `Promise rejections are tracked: ${crashLog.tracksRejections ? 'yes' : 'no'}`,
+    `This start of the app: ${crashLog.started}`,
     `The file holds:\n${(onPhone && readCrashLog()) || '(nothing)'}`,
   ]);
 }
@@ -25,7 +26,8 @@ export function UncaughtErrors() {
     <Section name="Errors that nothing catches">
       <Note>
         Each button causes an error that should be written to a file before the app closes. Start the app again and come back here: the file’s content is below.
-        Where the app stays open, as in Expo Go, the content appears here after three seconds.
+        An entry with a time before “This start of the app” was written before the app closed. Where the app stays open, as in Expo Go, the content appears here
+        after three seconds.
       </Note>
       <Buttons>
         <Button title="Throw an error that nothing catches" onPress={thenRead(() => {

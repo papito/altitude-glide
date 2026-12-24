@@ -2,6 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Text, TextInput, View } from 'react-native';
+import { asksForPhotoServer, photoServer, setPhotoServer } from '@/data/library';
 import { useTheme } from '@/theme';
 import { basesOf, kindOf, server } from './media';
 import { Button, Buttons, Note, Section } from './parts';
@@ -26,6 +27,8 @@ export function ServerAddress() {
       if (!list) return;
       setHosts(list.split(','));
       if (onPhone) remembered().writeSync(list);
+      // The dev server that serves the photos runs on the same Mac as the stand-in server.
+      if (asksForPhotoServer && !photoServer()) setPhotoServer(`${list.split(',')[0]}:8081`);
     })();
   }, [inRoute]);
 
@@ -52,7 +55,7 @@ export function ServerAddress() {
   return (
     <Section name="Server address">
       <Note>
-        Each check asks the address for /api/v1/server and adds a row below. To test the local network prompt, check a local address on a fresh install, and
+        Each check asks the address for /api/v1/server and adds a row below. To test iOS’s local network prompt, check a local address on a fresh install, and
         leave the prompt open for a few seconds before you answer it.
       </Note>
       {hosts.length === 0 && <Note>No addresses were passed in. Scan the QR code that “npm run stand-in” prints, or type an address.</Note>}

@@ -1,7 +1,7 @@
 import { Share } from 'react-native';
 import { createStore } from '@/store';
 
-export const sections = ['Device', 'Server address', 'Login header on images', 'Video', 'Formats', 'What the server saw', 'Errors that nothing catches'] as const;
+export const sections = ['Device', 'Local network permission', 'Server address', 'Login header on images', 'Video', 'Formats', 'What the server saw', 'Errors that nothing catches'] as const;
 export type SectionName = (typeof sections)[number];
 
 /** Every result is a line of text here, so that the screen and the shared report can't differ. */

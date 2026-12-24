@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { showLibrary } from '@/data/library';
+import { asksForPhotoServer, photoServer, setPhotoServer, showLibrary } from '@/data/library';
 import { activeGrid } from '@/grid/photo-grid';
 import { viewers } from '@/viewer/viewer-store';
 
@@ -62,6 +62,13 @@ export function Switcher() {
             <TextInput style={[styles.option, { color: '#fff', fontSize: 16 }]} placeholder="Code" placeholderTextColor="#9d8cc9" autoCapitalize="characters" autoCorrect={false}
               onSubmitEditing={(e) => void openMine(e.nativeEvent.text)} />
           </View>
+          {asksForPhotoServer && (
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: '#cbbdf0' }}>Photo server. This build has no dev server of its own, so its photos come from the one on the Mac (npm run prototype). That server’s address and port:</Text>
+              <TextInput style={[styles.option, { color: '#fff', fontSize: 16 }]} defaultValue={photoServer()} placeholder="192.168.1.20:8081" placeholderTextColor="#9d8cc9"
+                autoCapitalize="none" autoCorrect={false} keyboardType="url" onSubmitEditing={(e) => setPhotoServer(e.nativeEvent.text)} />
+            </View>
+          )}
           {(Object.keys(options) as Knob[]).map((k) => (
             <View key={k} style={{ gap: 6 }}>
               <Text style={{ color: '#cbbdf0' }}>{titles[k]}</Text>

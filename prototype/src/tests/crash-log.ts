@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 // In the cache folder, as the Log will be, so that it is in no backup of the phone.
 const file = () => new File(Paths.cache, 'errors-that-nothing-caught.txt');
 
-export const crashLog = { installed: false, tracksRejections: false };
+export const crashLog = { installed: false, tracksRejections: false, started: new Date().toISOString() };
 
 function write(what: string, error: unknown) {
   const { name = 'Error', message = String(error), stack = '(no stack)' } = (error ?? {}) as Partial<Error>;

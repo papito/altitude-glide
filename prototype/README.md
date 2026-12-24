@@ -76,6 +76,36 @@ For [Phone tests before the specs are final](https://github.com/papito/altitude-
 - **The proxy** sees only what honors the Wi-Fi proxy setting, and it sees every app on the phone that does. While it runs, anyone on the network can use it.
 - **Errors that nothing catches** reach the file only once the app calls `installCrashLog()` from `src/tests/crash-log.ts` at its start.
 
+## Release build
+
+For [Phone tests before the specs are final](https://github.com/papito/altitude-glide/issues/24): the Android tests that need a release APK. [Expo Build](https://docs.expo.dev/build/introduction/) makes the APK on its free plan, and nothing is built on the Mac. The app is "Glide PROTOTYPE", with the ID `com.altitudedam.glide.prototype`. Expo Update isn't installed.
+
+| Command | What it does |
+|---|---|
+| `npx eas-cli@latest whoami` | Says who is logged in to Expo on this Mac. If nobody is, run `npx eas-cli@latest login`. |
+| `npx eas-cli@latest init` | Run it once. It asks "Would you like to create a project for @<account>/glide-prototype?": answer yes. It writes the project's ID and owner to `app.json`. |
+| `npx eas-cli@latest build --platform android --profile release-apk` | Uploads this repo to Expo, without the files that git ignores, and builds the APK there. The first time, it asks "Generate a new Android Keystore?": answer yes. When the build is done, it asks whether to run it on an emulator: answer no. |
+| `adb install <file>.apk` | Installs an APK that was downloaded from the build's page. |
+
+- **Without `adb`:** the build prints a link to its page, and a QR code for the link. Open the page on the phone and tap Install. Anyone who has the link can download the APK.
+- **The settings under test** are in `app.json` and `plugins/with-network-security.js`: plain HTTP to any host, trust in certificates that the user added, and Android 17's local network permission, as [Server setup and connection](https://github.com/papito/altitude-glide/issues/7) decided.
+- **The photos** still come from the dev server on the Mac, over plain HTTP, so keep `npm run prototype` running. The gear's "Photo server" holds that server's address. On Android 17, the photos show only once the local network is allowed: allow it, then open the app again.
+- **Phone tests with the addresses filled in:** scan `phone-tests/qr-own-build.png`, or pass the link that `npm run stand-in` prints to `adb shell am start -a android.intent.action.VIEW -d '<link>'`. If "Photo server" is empty, this fills it in too.
+- **To read a crash:** `adb logcat -b crash -d`. What the app logs, such as the result of "Test the big grid", is in `adb logcat -s ReactNativeJS`.
+- **To see the local network prompt again,** uninstall the app and install it again.
+
+Run the tests in this order. The first one ends with the local network allowed, which the others need.
+
+| Test | Do this | It works if |
+|---|---|---|
+| Local network prompt | On a fresh install, open Phone tests and check the Mac's private address. Under "Local network permission", tap "Ask" and refuse, then check the address again. Tap "Ask" again and allow, or allow it in the app's settings, and check once more. Before allowing, also check each other kind of address. | No prompt appears before "Ask". Until the local network is allowed, each row shows what the phone reports for that kind of address. After that, the row shows `HTTP 200`. |
+| Plain HTTP | Under "Server address", check the Mac's private address with "Plain HTTP". | "Device" says that plain HTTP is allowed, and the row shows `HTTP 200`. |
+| Private CA | Open `http://<the Mac's address>:9010/ca.crt` in the phone's browser. Android only downloads the file: install it in the phone's settings as a CA certificate. Then check "HTTPS, private CA" and "HTTPS, self-signed". | The first row shows `HTTP 200`. The second shows a certificate error, because Glide doesn't support self-signed certificates. |
+| Grid speed | Tap the gear, then "Test the big grid". | The photos show, and the panel ends with "Done." and a line for each list component that says "0 of 20 never came". Compare the times with Expo Go's. |
+| What the app contacts | Start `npm run hosts-proxy` and set it as the proxy of the phone's Wi-Fi. Close the app and open it from its icon. Scroll Photos, open a photo, play a video and wait a minute. Then press Ctrl-C. Stay out of Phone tests, because its checks contact addresses of their own. | The summary lists the Mac's address with port 8081. Any other line also appears when the proxy runs with the app closed. |
+| Errors that nothing catches | In Phone tests, tap "Throw an error that nothing catches". Open the app again and go back to that section. Do the same with "Throw one from a timer". | The app closes. After the next start, the file holds the error with its stack, and the error's time is before "This start of the app". |
+| The phone's error message | Under "Server address", check port 9 of the Mac's address, where nothing listens, and a name that doesn't exist. | Each row shows the phone's own words after "The phone reported", and the two rows differ. |
+
 ## Screen reader tests
 
 For [Phone tests before the specs are final](https://github.com/papito/altitude-glide/issues/24): the tests of screens shared between tabs, and of what [Accessibility, text size and languages](https://github.com/papito/altitude-glide/issues/21) decided. The gear has three more options:

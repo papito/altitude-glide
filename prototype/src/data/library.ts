@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import { knobs } from '@/proto/knobs';
@@ -33,8 +34,14 @@ export type PhotoList = {
   loaded: Uint8Array; listeners: Set<() => void>;
 };
 
-const origin = Platform.OS === 'web' ? '' : `http://${Constants.expoConfig?.hostUri}`;
-const stock = (path: string): Source => ({ uri: `${origin}/photos/${path}`, headers: { Authorization: 'Bearer prototype' } });
+const devServer = Constants.expoConfig?.hostUri;
+const saved = () => new File(Paths.cache, 'photo-server.txt');
+/** A release build has no dev server of its own. Its photos still come from the one on the Mac, at an address that is typed in. */
+export const asksForPhotoServer = Platform.OS !== 'web' && !devServer;
+let host = devServer ?? (asksForPhotoServer && saved().exists ? saved().textSync() : '');
+export const photoServer = () => host;
+const origin = () => (Platform.OS === 'web' ? '' : `http://${host}`);
+const stock = (path: string): Source => ({ uri: `${origin()}/photos/${path}`, headers: { Authorization: 'Bearer prototype' } });
 
 export type Item = { id: string; name: string; group?: string; cover?: Source; count: number; ids: () => number[] };
 export type Folder = Item & { children: Item[] };
@@ -158,7 +165,7 @@ type Exported = {
 
 /** The Library that tools/export-mine.mjs copied out of Altitude. */
 function fromExport(data: Exported, code: string): Library {
-  const own = (path: string): Source => ({ uri: `${origin}/mine/${path}`, headers: { Authorization: `Bearer ${code}` } });
+  const own = (path: string): Source => ({ uri: `${origin()}/mine/${path}`, headers: { Authorization: `Bearer ${code}` } });
   const days: Day[] = [];
   const dayOf = new Int32Array(data.assets.length);
   data.assets.forEach(({ date }, i) => {
@@ -222,10 +229,18 @@ export function showLibrary(showing: 'madeUp' | 'mine') {
   libraries.set({ showing, version: libraries.get().version + 1 });
 }
 
+export function setPhotoServer(address: string) {
+  host = address.trim().replace(/^\w+:\/\//, '').replace(/\/+$/, '');
+  saved().writeSync(host);
+  // The made-up Library holds the addresses of its covers, so it is made again.
+  libraries.set({ madeUp: makeUp() });
+  showLibrary('madeUp');
+}
+
 /** Asks the dev server for the exported Library. Returns what went wrong, or null. */
 export async function loadMine(code: string): Promise<string | null> {
   try {
-    const answer = await fetch(`${origin}/mine/library.json`, { headers: { Authorization: `Bearer ${code}` } });
+    const answer = await fetch(`${origin()}/mine/library.json`, { headers: { Authorization: `Bearer ${code}` } });
     if (answer.status === 401) return 'The code is wrong, or nothing has been exported yet.';
     if (!answer.ok) return `The server answered ${answer.status}.`;
     libraries.set({ mine: fromExport(await answer.json(), code) });

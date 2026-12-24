@@ -8,9 +8,19 @@
     "scheme": "glide-prototype",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "NSLocalNetworkUsageDescription": "Glide connects to your Altitude server, which may be on your local network."
+      }
     },
     "android": {
+      "package": "com.altitudedam.glide.prototype",
+      "permissions": [
+        "android.permission.ACCESS_LOCAL_NETWORK"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -31,7 +41,8 @@
       "expo-image",
       "expo-splash-screen",
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      "./plugins/with-network-security"
     ],
     "experiments": {
       "typedRoutes": true
